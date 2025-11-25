@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -140,10 +139,10 @@ func ParseChartData(input string) (RenderChartData, error) {
 	}
 
 	if chart_type == "" {
-		return RenderChartData{}, errors.New(fmt.Sprintf("layout not found for %s", chart_title))
+		return RenderChartData{}, fmt.Errorf("layout not found for %s", chart_title)
 	}
 	if len(data_lines) == 0 {
-		return RenderChartData{}, errors.New(fmt.Sprintf("data not found for %s", chart_title))
+		return RenderChartData{}, fmt.Errorf("data not found for %s", chart_title)
 	}
 
 	// Join and normalize to valid JSON
@@ -325,9 +324,11 @@ func (r *HTMLRenderer) Render(w util.BufWriter, src []byte, node ast.Node, enter
 		return ast.WalkContinue, err
 	}
 
-	out = append(out, []byte(fmt.Sprintf(`<div style="position:relative;width:100%%;height:%s"><canvas id="%s"></canvas></div>`, chart_data.Height, div_id))...)
-
+	out = append(out, []byte(
+		fmt.Sprintf(`<div style="position:relative;width:100%%;height:%s"><canvas id="%s"></canvas>`,
+			chart_data.Height, div_id))...)
 	out = append(out, []byte(BuildChartJS(div_id, chart_data))...)
+	out = append(out, []byte("</div>")...)
 
 	_, err = w.Write(out)
 	return ast.WalkContinue, err
