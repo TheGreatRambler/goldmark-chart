@@ -140,10 +140,10 @@ func ParseChartData(input string) (RenderChartData, error) {
 	}
 
 	if chart_type == "" {
-		return RenderChartData{}, errors.New("layout not found")
+		return RenderChartData{}, errors.New(fmt.Sprintf("layout not found for %s", chart_title))
 	}
 	if len(data_lines) == 0 {
-		return RenderChartData{}, errors.New("data not found")
+		return RenderChartData{}, errors.New(fmt.Sprintf("data not found for %s", chart_title))
 	}
 
 	// Join and normalize to valid JSON
@@ -166,7 +166,11 @@ func ParseChartData(input string) (RenderChartData, error) {
 
 	var points []RenderPoint
 	if err := json.Unmarshal([]byte(data_str), &points); err != nil {
-		return RenderChartData{}, fmt.Errorf("failed to parse chart data: %w", err)
+		if syn_err, ok := err.(*json.SyntaxError); ok {
+			return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, syn_err)
+		} else {
+			return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, err)
+		}
 	}
 
 	keys_numeric := true
