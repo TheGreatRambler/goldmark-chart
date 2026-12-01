@@ -98,6 +98,7 @@ type RenderChartData struct {
 	Points      []RenderPoint
 	KeysNumeric bool
 	Color       string
+	YFormat     string
 }
 
 func ParseChartData(input string) (RenderChartData, error) {
@@ -108,8 +109,10 @@ func ParseChartData(input string) (RenderChartData, error) {
 	var chart_label string
 	var chart_title string
 	var chart_color string
+	var chart_yformat string
 
 	var data_lines []string
+	data_flat := false
 	in_data := false
 
 	for _, line := range lines {
@@ -125,9 +128,18 @@ func ParseChartData(input string) (RenderChartData, error) {
 			chart_title = strings.TrimSpace(strings.TrimPrefix(line, "title:"))
 		case strings.HasPrefix(line, "color:"):
 			chart_color = strings.TrimSpace(strings.TrimPrefix(line, "color:"))
+		case strings.HasPrefix(line, "yformat:"):
+			chart_yformat = strings.TrimSpace(strings.TrimPrefix(line, "yformat:"))
 		case strings.HasPrefix(line, "data:"):
 			in_data = true
 			// add everything after `data:` in this line (if `[ ...` is on same line)
+			if i := strings.Index(line, "["); i != -1 {
+				data_lines = append(data_lines, line[i:])
+			}
+		case strings.HasPrefix(line, "data_flat:"):
+			in_data = true
+			data_flat = true
+			// add everything after `data_flat:` in this line (if `[ ...` is on same line)
 			if i := strings.Index(line, "["); i != -1 {
 				data_lines = append(data_lines, line[i:])
 			}
@@ -164,11 +176,34 @@ func ParseChartData(input string) (RenderChartData, error) {
 	data_str = strings.ReplaceAll(data_str, ",]", "]")
 
 	var points []RenderPoint
-	if err := json.Unmarshal([]byte(data_str), &points); err != nil {
-		if syn_err, ok := err.(*json.SyntaxError); ok {
-			return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, syn_err)
-		} else {
-			return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, err)
+	if data_flat {
+		// Optional flat array of alternating x,y pairs: [x,y,x,y,...] to save space.
+		var flat []float64
+		if err := json.Unmarshal([]byte(data_str), &flat); err != nil {
+			if syn_err, ok := err.(*json.SyntaxError); ok {
+				return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, syn_err)
+			} else {
+				return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, err)
+			}
+		}
+		if len(flat)%2 != 0 {
+			return RenderChartData{}, fmt.Errorf("data_flat must be [x,y,x,y,...] pairs for %s", chart_title)
+		}
+
+		points = make([]RenderPoint, len(flat)/2)
+		for i := range points {
+			points[i] = RenderPoint{
+				Key:   flat[i*2],
+				Value: flat[i*2+1],
+			}
+		}
+	} else {
+		if err := json.Unmarshal([]byte(data_str), &points); err != nil {
+			if syn_err, ok := err.(*json.SyntaxError); ok {
+				return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, syn_err)
+			} else {
+				return RenderChartData{}, fmt.Errorf("failed to parse chart data for %s: %w", chart_title, err)
+			}
 		}
 	}
 
@@ -191,6 +226,7 @@ func ParseChartData(input string) (RenderChartData, error) {
 		Points:      points,
 		KeysNumeric: keys_numeric,
 		Color:       chart_color,
+		YFormat:     chart_yformat,
 	}, nil
 }
 
@@ -252,6 +288,13 @@ func BuildChartJS(div_id string, cd RenderChartData) string {
 		}`, uiColorJSON, titleDisplay, titleJSON, uiColorJSON)
 	} else {
 		// Bar/Line: add axes styling and subtle gridline color
+		// Optional y tick format ("time_minute" formats minutes past midnight as HH:MM)
+		yTicksExtra := ""
+		if strings.EqualFold(strings.TrimSpace(cd.YFormat), "time_minute") {
+			yTicksExtra = `,
+					callback: v => String(Math.floor(v/60)).padStart(2, "0") + ":" + String(Math.round(v%60)).padStart(2, "0")`
+		}
+
 		options = fmt.Sprintf(`{
 			responsive: true,
 			maintainAspectRatio: false,
@@ -265,11 +308,11 @@ func BuildChartJS(div_id string, cd RenderChartData) string {
 					grid:  { color: "rgba(255,255,255,0.1)" }
 				},
 				y: {
-					ticks: { color: %s },
+					ticks: { color: %s%s },
 					grid:  { color: "rgba(255,255,255,0.1)" }
 				}
 			}
-		}`, uiColorJSON, titleDisplay, titleJSON, uiColorJSON, uiColorJSON, uiColorJSON)
+		}`, uiColorJSON, titleDisplay, titleJSON, uiColorJSON, uiColorJSON, uiColorJSON, yTicksExtra)
 	}
 
 	return fmt.Sprintf(`

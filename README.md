@@ -78,3 +78,18 @@ The generated HTML must be included in a page with Chart.JS loaded. For example:
 ~~~
 
 ![Pie Chart Example](./imgs/pie.png)
+
+## Flat Data
+
+Instead of `{ key, value }` objects, `data_flat:` accepts a flat array of alternating `key,value` pairs: `[key1, value1 key2, value2, ...]` to save space in your markdown:
+
+~~~markdown
+```vis
+  layout: bar
+  height: 400px
+  title: Squirrels Seen Per Day
+  data_flat: [
+    1, 5, 2, 4, 3, 7, 4, 2, 5, 4, 6, 8, 7, 3, 8, 6
+  ]
+```
+~~~
